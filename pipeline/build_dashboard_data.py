@@ -88,7 +88,7 @@ def build(month: str) -> dict:
     quality = con.execute("""
       SELECT count(*) FILTER (WHERE total_amount < 0) AS negative_amount,
              count(*) FILTER (WHERE trip_distance <= 0) AS nonpositive_distance,
-             count(*) FILTER (WHERE pickup_location_id IS NULL) AS missing_pickup_zone
+             count(*) FILTER (WHERE PULocationID IS NULL) AS missing_pickup_zone
       FROM raw
     """).fetchone()
 

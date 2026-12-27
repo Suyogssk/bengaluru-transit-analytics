@@ -1,12 +1,14 @@
-name: Build taxi analytics and deploy dashboard
+name: Build Bengaluru transit dashboard
 
 on:
   workflow_dispatch:
     inputs:
-      month:
-        description: TLC data month (YYYY-MM)
-        required: true
-        default: "2025-01"
+      service_date:
+        description: GTFS service date (YYYY-MM-DD; leave blank for India local today)
+        required: false
+        default: ""
+  schedule:
+    - cron: "30 6 * * 1"
   push:
     branches: [main]
     paths:
@@ -34,7 +36,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Build dashboard data
         env:
-          TRIP_MONTH: ${{ inputs.month || '2025-01' }}
+          SERVICE_DATE: ${{ inputs.service_date }}
         run: python pipeline/build_dashboard_data.py
       - uses: actions/upload-pages-artifact@v3
         with:

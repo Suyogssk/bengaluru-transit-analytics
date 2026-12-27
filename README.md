@@ -9,9 +9,9 @@ Namma Route is a portfolio data engineering project for Bengaluru public transpo
 ## What the app does
 
 - Searches Bengaluru landmarks and transit places from the Reclaim City transit API.
-- Uses browser GPS to find nearby bus and metro stops. Distances to you and the destination are straight-line estimates; approximate walking minutes are a simple estimate, not a pedestrian route.
+- Uses browser GPS to show nearby boarding options around you and nearby drop-off options around your destination. Distances are straight-line estimates; approximate walking minutes are not a pedestrian route.
 - Displays a map when a stop is selected. Google Maps can provide turn-by-turn transit guidance in a new tab.
-- Offers an optional BMTC timetable trip plan. Coordinates are sent to the Reclaim City API only after the user confirms.
+- Offers an optional BMTC timetable trip plan from the user’s location to the selected destination. The itinerary names its suggested boarding stop, bus route and drop-off stop. Coordinates are sent to the Reclaim City API only after the user confirms.
 - Shows current city-level BMTC bus speeds alongside typical speeds by hour, plus published metro timetable coverage.
 - Explains data quality, schedule and live-data limitations in the interface.
 

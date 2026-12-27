@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="A batch data pipeline and analytics dashboard for NYC yellow taxi trips.">
+  <title>TaxiScope — NYC Trip Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="TaxiScope home"><span class="brand-mark">T</span><span>TAXISCOPE<span class="brand-period">.</span></span></a>
+      <nav><a href="#analytics">Analytics</a><a href="#pipeline">Pipeline</a><a href="https://github.com/Suyogssk/nyc-taxi-analytics" target="_blank" rel="noreferrer">Source ↗</a></nav>
+      <div class="live"><span></span> BATCH DATA · <b id="data-month">LOADING</b></div>
+    </header>
+    <main id="top">
+      <section class="hero">
+        <div class="eyebrow"><i></i> CITY MOVEMENT, IN THE DATA</div>
+        <h1>A month in<br><em>New York motion.</em></h1>
+        <p class="intro">A closer look at the trips, rhythms, and neighborhoods behind the city’s yellow taxi network.</p>
+        <div class="hero-meta"><span>DATASET <b>NYC TLC · YELLOW TAXI</b></span><span>PERIOD <b id="period-label">—</b></span><span>REFRESHED <b id="generated-label">—</b></span></div>
+      </section>
+      <section id="analytics" class="analytics">
+        <div class="section-head"><div><div class="eyebrow">01 / THE BIG PICTURE</div><h2>One month, by the numbers.</h2></div><div class="unit-note">LOCAL TIME · USD</div></div>
+        <div class="kpis" id="kpis"></div>
+        <div class="chart-grid">
+          <article class="panel wide"><div class="panel-head"><div><div class="eyebrow">DAILY ACTIVITY</div><h3>Trips through the month</h3></div><div class="legend"><span></span> TRIPS</div></div><div class="chart-wrap"><canvas id="daily-chart" aria-label="Daily trip count chart"></canvas></div><div class="axis-foot"><span id="first-day">—</span><span>DAILY TRIPS</span><span id="last-day">—</span></div></article>
+          <article class="panel"><div class="panel-head"><div><div class="eyebrow">WHEN THE CITY MOVES</div><h3>Trips by hour</h3></div><div class="unit-note">24H</div></div><div class="chart-wrap hourly-wrap"><canvas id="hourly-chart" aria-label="Hourly trip count chart"></canvas></div><div class="axis-foot"><span>12 AM</span><span>12 PM</span><span>11 PM</span></div></article>
+        </div>
+        <article class="panel zones-panel"><div class="panel-head"><div><div class="eyebrow">WHERE RIDES BEGIN</div><h3>Busiest pickup zones</h3></div><div class="unit-note">TOP 10 BY TRIP COUNT</div></div><div id="zones" class="zone-list"></div></article>
+      </section>
+      <section id="pipeline" class="pipeline-section">
+        <div class="section-head"><div><div class="eyebrow">02 / UNDER THE HOOD</div><h2>From raw file to a useful view.</h2></div></div>
+        <div class="pipeline-flow"><div><b>01</b><strong>Extract</strong><span>Monthly TLC Parquet + zone lookup</span></div><i>→</i><div><b>02</b><strong>Transform</strong><span>DuckDB validation, cleanup, aggregation</span></div><i>→</i><div><b>03</b><strong>Publish</strong><span>Compact JSON payload to GitHub Pages</span></div></div>
+        <div class="quality" id="quality"></div>
+      </section>
+      <section class="note"><span class="note-icon">↗</span><p><b>About the data.</b> Public trip records are submitted by TLC-licensed providers. This dashboard summarizes the selected month after filtering invalid timestamps, implausible durations, distances, and fare totals. Aggregates describe recorded trips and should not be read as a census of all city travel.</p><a href="https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page" target="_blank" rel="noreferrer">NYC TLC data ↗</a></section>
+    </main>
+    <footer><span>© TAXISCOPE · BUILT WITH PYTHON + DUCKDB</span><a href="https://github.com/Suyogssk/nyc-taxi-analytics" target="_blank" rel="noreferrer">VIEW THE PIPELINE ↗</a></footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

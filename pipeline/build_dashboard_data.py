@@ -21,13 +21,13 @@ OUTPUT = ROOT / "site" / "data" / "summary.json"
 FEEDS = {
     "bus": {
         "label": "BMTC bus",
-        "url": "https://maps.reclaim.city/gtfs/bengaluru.zip",
+        "url": "https://raw.githubusercontent.com/reclaimchennai/India_GTFS/main/karnataka/bengaluru/bus.zip",
         "license": "ODbL",
         "source": "https://reclaim.city/bengaluru/",
     },
     "metro": {
         "label": "Namma Metro",
-        "url": "https://maps.reclaim.city/gtfs/bengaluru-india-metro.zip",
+        "url": "https://raw.githubusercontent.com/reclaimchennai/India_GTFS/main/karnataka/bengaluru/metro.zip",
         "license": "ODbL",
         "source": "https://reclaim.city/bengaluru/",
     },

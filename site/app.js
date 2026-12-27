@@ -118,7 +118,7 @@ function renderMap(stop, anchor=locationPoint, anchorName=sourceName) {
   const line = L.polyline([[anchor.lat,anchor.lon],[stop.lat,stop.lon]],{color:"#9aa69a",weight:3,dashArray:"6 7",opacity:.75});
   mapMarkers.addLayer(start);mapMarkers.addLayer(selected);mapMarkers.addLayer(line);map.fitBounds(L.latLngBounds([[anchor.lat,anchor.lon],[stop.lat,stop.lon]]).pad(.28));$("#map-note").textContent = "Direct line for orientation only. Google Maps provides street and transit navigation.";setTimeout(()=>map.invalidateSize(),150);
 }
-function renderJourneyMap(pickup, drop, routeStops = [], transport = "") {
+function renderJourneyMap(pickup, drop, routeSegments = [], transport = "") {
   if (!window.L) return;
   const destinationPin = destination;
   if (!map) { map = L.map("transit-map", {scrollWheelZoom:false}).setView([locationPoint.lat,locationPoint.lon],13); L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map); mapMarkers = L.layerGroup().addTo(map); }
@@ -131,10 +131,12 @@ function renderJourneyMap(pickup, drop, routeStops = [], transport = "") {
   mapMarkers.addLayer(pin(start,"#1671d1","Start")); mapMarkers.addLayer(pin(end,"#7351a6","Destination"));
   if (valid(pickup)) { mapMarkers.addLayer(pin(pickup,"#087e55","Pickup stop")); points.push([pickup.lat,pickup.lon]); mapMarkers.addLayer(L.polyline([[start.lat,start.lon],[pickup.lat,pickup.lon]],{color:"#087e55",weight:3,dashArray:"5 7",opacity:.8})); }
   if (valid(drop)) { mapMarkers.addLayer(pin(drop,"#d77a32","Drop-off stop")); points.push([drop.lat,drop.lon]); }
-  const ridePoints = routeStops.length > 1 ? routeStops.filter(valid).map(s=>[s.lat,s.lon]) : (valid(pickup)&&valid(drop)?[[pickup.lat,pickup.lon],[drop.lat,drop.lon]]:[]);
-  if (ridePoints.length > 1) mapMarkers.addLayer(L.polyline(ridePoints,{color:"#7351a6",weight:4,opacity:.86}));
+  const segments = Array.isArray(routeSegments[0]) ? routeSegments : routeSegments.length ? [routeSegments] : [];
+  for (const segment of segments) { const ridePoints = segment.filter(valid).map(s=>[s.lat,s.lon]); if (ridePoints.length > 1) mapMarkers.addLayer(L.polyline(ridePoints,{color:"#7351a6",weight:4,opacity:.86})); }
+  if (!segments.length && valid(pickup)&&valid(drop)) mapMarkers.addLayer(L.polyline([[pickup.lat,pickup.lon],[drop.lat,drop.lon]],{color:"#7351a6",weight:4,opacity:.86}));
   if (valid(drop)) mapMarkers.addLayer(L.polyline([[drop.lat,drop.lon],[end.lat,end.lon]],{color:"#d77a32",weight:3,dashArray:"5 7",opacity:.8}));
-  map.fitBounds(L.latLngBounds(points).pad(.22)); $("#legend-pickup").hidden = !valid(pickup); $("#legend-drop").hidden = !valid(drop); $("#map-note").textContent = routeStops.length > 1 ? "Solid line joins the published BMTC stops; dashed lines are direct access estimates. Use Google Maps for street directions." : transport === "metro" ? "Station pair is proximity-based; the line is not a metro track. Google Maps checks the transit route." : "Stop sequence is suggested; dashed access lines are direct estimates. Use Google Maps for navigation."; setTimeout(()=>map.invalidateSize(),150);
+  const hasPublishedStops = segments.some(segment=>segment.length>1);
+  map.fitBounds(L.latLngBounds(points).pad(.22)); $("#legend-pickup").hidden = !valid(pickup); $("#legend-drop").hidden = !valid(drop); $("#map-note").textContent = hasPublishedStops ? "Solid lines join published BMTC stops; dashed lines are direct access estimates. Use Google Maps for street directions." : transport === "metro" ? "Station pair is proximity-based; the line is not a metro track. Google Maps checks the transit route." : "Stop sequence is suggested; dashed access lines are direct estimates. Use Google Maps for navigation."; setTimeout(()=>map.invalidateSize(),150);
 }
 async function getRouteSegment(leg) {
   if (!leg?.bus) return null;
@@ -179,15 +181,18 @@ async function planBusTrip() {
 async function showBusItinerary(option, plan) {
   const detail = $("#route-detail"); if (!detail) return;
   const legs = option.legs || option.itinerary?.legs || [];
-  const transitLeg = legs.find(leg => leg.bus || /bus|transit/i.test(leg.mode || leg.type || ""));
+  const transitLegs = legs.filter(leg => leg.bus || /bus|transit/i.test(leg.mode || leg.type || ""));
+  const transitLeg = transitLegs[0], finalTransitLeg = transitLegs.at(-1);
   const legsHtml = legs.length ? legs.map(leg => { const bus = Boolean(leg.bus) || /bus|transit/i.test(leg.mode || leg.type || ""); if (leg.role) return `<div class="route-leg"><b>${leg.role === "access" ? "Walk to the bus stop" : leg.role === "egress" ? "Walk to destination" : "Walk between stops"}</b><small>About ${fmt.format(leg.walk_m || 0)} m · ${fmt.format(leg.walk_min || 1)} min</small></div>`; return `<div class="route-leg"><b>${escapeHtml(bus ? `BMTC ${leg.bus || leg.route_short_name || "bus"}` : leg.mode || "Walk")}</b><small>${escapeHtml(leg.board || leg.from_stop_name || "Your location")} → ${escapeHtml(leg.alight || leg.to_stop_name || "Selected stop")}${leg.towards ? ` · towards ${escapeHtml(leg.towards)}` : ""}${bus && leg.board_at ? ` · board at ${escapeHtml(leg.board_at)}` : ""}${bus && leg.arrive_at ? ` · arrive ${escapeHtml(leg.arrive_at)}` : ""}${leg.ride_min ? ` · ${leg.ride_min} min` : ""}</small></div>`; }).join("") : `<div class="route-leg"><b>${escapeHtml(option.summary || "Scheduled itinerary found")}</b><small>${fmt.format(option.changes ?? 0)} transfers · planned timetable</small></div>`;
   detail.innerHTML = `<div class="route-summary"><div><small>${option.leave?`Leave ${escapeHtml(option.leave)}`:"Scheduled departure"}${option.arrive?` · arrive ${escapeHtml(option.arrive)}`:""}</small></div><b class="route-time">${Number.isFinite(Number(option.total_min)) ? `${Math.round(option.total_min)} min` : "Route"}</b></div><div class="route-legs">${legsHtml}</div><div id="boarding-availability" class="availability-card">Checking departures at the pickup stop…</div><p class="route-footnote">Board at the named pickup stop, ride the listed bus, then get off at the named drop stop. Timetable suggestion; actual arrivals may vary.</p>`;
-  if (transitLeg?.board && transitLeg?.alight) {
-    const segment = await getRouteSegment(transitLeg);
-    const pickupPoint = segment?.pickup || findFeedStop(transitLeg.board, locationPoint) || {name:transitLeg.board};
-    const dropPoint = segment?.drop || findFeedStop(transitLeg.alight, destination) || {name:transitLeg.alight};
-    setupNavigationStages(pickupPoint,dropPoint,`BMTC ${transitLeg.bus || "bus"}`,`${transitLeg.bus || "the suggested BMTC bus"}`);
-      renderJourneyMap(pickupPoint,dropPoint,segment?.stops || [],"BMTC");
+  if (transitLeg?.board && finalTransitLeg?.alight) {
+    const segments = await Promise.all(transitLegs.map(getRouteSegment));
+    const firstSegment = segments[0], finalSegment = segments.at(-1);
+    const pickupPoint = firstSegment?.pickup || findFeedStop(transitLeg.board, locationPoint) || {name:transitLeg.board};
+    const dropPoint = finalSegment?.drop || findFeedStop(finalTransitLeg.alight, destination) || {name:finalTransitLeg.alight};
+    const rideName = transitLegs.map(leg=>leg.bus).filter(Boolean).join(" then ") || "the suggested BMTC buses";
+    setupNavigationStages(pickupPoint,dropPoint,`BMTC ${transitLeg.bus || "bus"}`,rideName);
+    renderJourneyMap(pickupPoint,dropPoint,segments.map(segment=>segment?.stops || []).filter(stops=>stops.length),"BMTC");
     await loadBoardingAvailability(transitLeg, detail);
   } else { $("#trip-advice").querySelector("p").textContent = "No BMTC bus leg was returned for this time. Open full transit directions in Google Maps to compare public transit options."; $("#navigation-stages").hidden = true; }
 }

@@ -214,7 +214,7 @@ def build(service_date: date) -> dict:
         "note": "Counts are scheduled trip templates and stop times from GTFS. Frequency-based service is not expanded into estimated vehicle runs; this is not observed ridership.",
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    OUTPUT.write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     return payload
 
 

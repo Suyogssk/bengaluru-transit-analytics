@@ -31,7 +31,17 @@
           <article class="panel wide"><div class="panel-head"><div><div class="eyebrow">FIRST DEPARTURE TEMPLATES</div><h3>Scheduled departures by hour</h3></div><div class="legend"><span></span> TRIP TEMPLATES</div></div><div class="chart-wrap"><canvas id="hourly-chart" aria-label="Scheduled first departures by hour"></canvas></div><div class="axis-foot"><span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>11 PM</span></div></article>
           <article class="panel"><div class="panel-head"><div><div class="eyebrow">FEED BREAKDOWN</div><h3>Bus + metro</h3></div><div class="unit-note">ACTIVE</div></div><div id="feeds" class="feed-list"></div></article>
         </div>
-        <article class="panel zones-panel"><div class="panel-head"><div><div class="eyebrow">MOST TRIP TEMPLATES</div><h3>Routes with the most scheduled trips</h3></div><div class="unit-note">TOP ROUTES · SELECTED DATE</div></div><div id="routes" class="zone-list"></div></article>
+        <article class="panel zones-panel"><div class="panel-head"><div><div class="eyebrow">ROUTE FINDER</div><h3>Find scheduled service</h3></div><div class="unit-note">SELECTED SERVICE DATE</div></div>
+          <div class="filters">
+            <label>NETWORK<select id="mode-filter"><option value="all">Bus + metro</option><option value="bus">BMTC bus</option><option value="metro">Namma Metro</option></select></label>
+            <label>ROUTE CODE OR NAME<input id="route-search" type="search" placeholder="e.g. 500D or Majestic" autocomplete="off"></label>
+            <label>DEPARTURE WINDOW<select id="time-filter"><option value="all">Any time</option><option value="04-07">04:00–07:00</option><option value="07-10">07:00–10:00</option><option value="10-16">10:00–16:00</option><option value="16-20">16:00–20:00</option><option value="20-24">20:00–24:00</option></select></label>
+            <button id="clear-filters" type="button">RESET</button>
+          </div>
+          <div id="route-summary" class="filter-summary"></div>
+          <div id="routes" class="zone-list"></div>
+          <button id="show-more" class="show-more" type="button" hidden>SHOW MORE ROUTES</button>
+        </article>
       </section>
       <section id="service" class="pipeline-section">
         <div class="section-head"><div><div class="eyebrow">02 / DATA PIPELINE</div><h2>Open schedules, shaped into insight.</h2></div></div>

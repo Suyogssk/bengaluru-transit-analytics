@@ -34,6 +34,15 @@ flowchart LR
 
 GTFS describes scheduled service. These counts are **not live bus positions, actual arrivals, or passenger ridership**. The pipeline does not expand `frequencies.txt` into estimated vehicle runs, so the chart counts scheduled trip templates. Feed snapshots can change; the dashboard records the selected service date and generation time.
 
+## Dashboard filters
+
+- Choose BMTC bus, Namma Metro, or both.
+- Search by route code, route name, or destination text.
+- Limit results to an hour window, such as morning or evening peak.
+- Review routes with scheduled trip-template starts in that window; reset filters or load more matches as needed.
+
+The hourly chart follows the selected network and route search. The time-window result counts templates whose first scheduled departure falls within that window.
+
 ## Run locally
 
 Requires Python 3.10 or newer.

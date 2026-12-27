@@ -136,9 +136,29 @@ def build(service_date: date) -> dict:
           GROUP BY r.route_id, r.route_short_name, r.route_long_name
           ORDER BY templates DESC, route_name
         """).fetchall()
+        route_hour_rows = con.execute(f"""
+          WITH first_departures AS (
+            SELECT t.route_id, t.trip_id,
+                   min_by(st.departure_time, try_cast(st.stop_sequence AS INTEGER)) AS departure
+            FROM {prefix}_active_trips t
+            JOIN {prefix}_stop_times st ON t.trip_id = st.trip_id
+            GROUP BY t.route_id, t.trip_id
+          )
+          SELECT route_id,
+                 try_cast(split_part(departure, ':', 1) AS INTEGER) % 24 AS hour,
+                 count(*) AS templates
+          FROM first_departures
+          WHERE try_cast(split_part(departure, ':', 1) AS INTEGER) IS NOT NULL
+          GROUP BY route_id, hour
+        """).fetchall()
+        route_hours: dict[str, list[int]] = {}
+        for route_id, hour, count in route_hour_rows:
+            route_hours.setdefault(str(route_id), [0] * 24)[int(hour)] = int(count)
+            hourly_totals[int(hour)] += int(count)
         route_rows.extend({"mode": mode, "route_id": str(r[0]), "route_name": str(r[1]),
-                           "route_long_name": str(r[2]), "templates": int(r[3]), "stops": int(r[4])}
-                          for r in active_routes[:8])
+                           "route_long_name": str(r[2]), "templates": int(r[3]), "stops": int(r[4]),
+                           "hourly": route_hours.get(str(r[0]), [0] * 24)}
+                          for r in active_routes)
         route_count = con.execute(f"SELECT count(DISTINCT route_id) FROM {prefix}_active_trips").fetchone()[0]
         stop_count = con.execute(f"SELECT count(DISTINCT stop_id) FROM {prefix}_stops").fetchone()[0]
         trip_count = con.execute(f"SELECT count(*) FROM {prefix}_active_trips").fetchone()[0]
@@ -146,22 +166,6 @@ def build(service_date: date) -> dict:
         totals["stops"] += int(stop_count or 0)
         totals["templates"] += int(trip_count or 0)
         totals["active_services"] += len(active)
-
-        hourly = con.execute(f"""
-          WITH first_departure AS (
-            SELECT trip_id, min_by(departure_time, try_cast(stop_sequence AS INTEGER)) AS departure
-            FROM {prefix}_stop_times
-            WHERE trip_id IN (SELECT trip_id FROM {prefix}_active_trips)
-            GROUP BY trip_id
-          )
-          SELECT try_cast(split_part(departure, ':', 1) AS INTEGER) % 24 AS hour, count(*)
-          FROM first_departure
-          WHERE try_cast(split_part(departure, ':', 1) AS INTEGER) IS NOT NULL
-          GROUP BY hour
-        """).fetchall()
-        for hour, count in hourly:
-            if hour is not None:
-                hourly_totals[int(hour)] += int(count)
 
         quality["trip_templates_missing_route"] += int(con.execute(f"""
           SELECT count(*) FROM {prefix}_trips t
@@ -190,7 +194,7 @@ def build(service_date: date) -> dict:
                  "trip_templates": totals["templates"], "active_services": totals["active_services"]},
         "feeds": feeds,
         "hourly": [{"hour": h, "departures": hourly_totals[h]} for h in range(24)],
-        "routes_top": sorted(route_rows, key=lambda x: (-x["templates"], x["route_name"]))[:12],
+        "routes": route_rows,
         "quality": quality,
         "note": "Counts are scheduled trip templates and stop times from GTFS. Frequency-based service is not expanded into estimated vehicle runs; this is not observed ridership.",
     }

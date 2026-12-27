@@ -117,3 +117,48 @@ footer a { font: 10px var(--mono); color: var(--muted); }
 .show-more[hidden] { display: none; }
 @media(max-width:760px) { .filters { grid-template-columns: 1fr 1fr; } }
 @media(max-width:430px) { .filters { grid-template-columns: 1fr; } }
+.map-section, .travel-outlook { padding-top: 58px; }
+.locate-button { min-height: 38px; padding: 0 14px; border: 1px solid #59743b; background: #1d2718; color: var(--lime); font: 10px var(--mono); letter-spacing: .06em; cursor: pointer; }
+.locate-button:hover { background: #29371e; }
+.map-intro { color: var(--muted); font-size: 12px; margin: -8px 0 16px; }
+.map-tools { display: flex; align-items: center; gap: 17px; flex-wrap: wrap; color: var(--muted); font: 9px var(--mono); letter-spacing: .05em; margin-bottom: 11px; }
+.map-tools > span { display: inline-flex; align-items: center; gap: 6px; }
+.map-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.bus-dot { background: var(--lime); }.metro-dot { background: var(--orange); }.you-dot { background: #6ec8ff; }
+.map-line { width: 15px; height: 3px; background: #f07869; display: inline-block; }
+.map-toggle { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.map-toggle input { accent-color: var(--lime); }
+.map-status { margin-left: auto; color: var(--faint); }
+#transit-map { width: 100%; height: 510px; border: 1px solid var(--line); background: #171c18; z-index: 1; }
+.map-bottom { display: flex; justify-content: space-between; gap: 18px; padding: 14px 17px; border: 1px solid var(--line); border-top: 0; background: var(--panel); color: var(--muted); font-size: 11px; line-height: 1.6; }
+.map-bottom > div:first-child { flex: 1; }
+.map-bottom b { color: var(--ink); font-weight: 500; }
+.map-bottom strong { color: var(--lime); font: 10px var(--mono); }
+.near-stop { display: flex; justify-content: space-between; gap: 15px; padding-top: 7px; }
+.near-stop .mode-pill { margin-left: 6px; }
+.near-stop strong { white-space: nowrap; }
+.outlook-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.outlook-card { background: var(--panel); border: 1px solid var(--line); padding: 22px 24px; min-height: 190px; }
+.outlook-card p { color: var(--muted); font-size: 12px; line-height: 1.65; margin: 12px 0; }
+.outlook-card p b { color: var(--ink); font-weight: 500; }
+.traffic-big { color: var(--lime); font-size: 31px; letter-spacing: -.04em; margin-top: 14px; }
+.traffic-big small { color: var(--muted); font: 10px var(--mono); letter-spacing: .06em; }
+.best-window { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 15px; color: var(--ink); font-size: 11px; }
+.best-window b { color: var(--lime); font: 12px var(--mono); }
+.best-window span { display: block; color: var(--muted); margin-top: 5px; font: 10px var(--mono); }
+.metro-advice .traffic-big { color: var(--orange); }
+.traffic-note { color: var(--faint); font-size: 11px; line-height: 1.6; margin: 13px 0 0; }
+.leaflet-container { font-family: var(--sans); }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #181c18; color: var(--ink); }
+.leaflet-popup-content { line-height: 1.7; }
+.leaflet-control-attribution { font-size: 9px !important; }
+@media(max-width:760px) {
+  .map-section, .travel-outlook { padding-top: 45px; }
+  #transit-map { height: 390px; }
+  .map-tools { gap: 10px 13px; }
+  .map-status { width: 100%; margin-left: 0; }
+  .map-bottom { flex-direction: column; }
+  .near-stop { flex-direction: column; gap: 1px; }
+  .outlook-grid { grid-template-columns: 1fr; }
+  .locate-button { font-size: 8px; padding: 0 8px; }
+}

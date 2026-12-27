@@ -93,6 +93,7 @@ def build(service_date: date) -> dict:
     con = duckdb.connect()
     feeds = []
     route_rows = []
+    stop_rows = []
     hourly_totals = {h: 0 for h in range(24)}
     totals = {"routes": 0, "stops": 0, "templates": 0, "active_services": 0}
     quality = {"trip_templates_missing_route": 0, "stop_times_missing_stop": 0, "duplicate_route_ids": 0}
@@ -178,6 +179,19 @@ def build(service_date: date) -> dict:
         quality["duplicate_route_ids"] += int(con.execute(f"""
           SELECT count(*) FROM (SELECT route_id FROM {prefix}_routes GROUP BY route_id HAVING count(*) > 1)
         """).fetchone()[0])
+        stops_with_coords = con.execute(f"""
+          SELECT DISTINCT s.stop_id,
+                 COALESCE(NULLIF(s.stop_name, ''), s.stop_id) AS stop_name,
+                 try_cast(s.stop_lat AS DOUBLE) AS lat,
+                 try_cast(s.stop_lon AS DOUBLE) AS lon
+          FROM {prefix}_active_trips t
+          JOIN {prefix}_stop_times st ON t.trip_id = st.trip_id
+          JOIN {prefix}_stops s ON st.stop_id = s.stop_id
+          WHERE try_cast(s.stop_lat AS DOUBLE) BETWEEN -90 AND 90
+            AND try_cast(s.stop_lon AS DOUBLE) BETWEEN -180 AND 180
+        """).fetchall()
+        stop_rows.extend({"mode": mode, "stop_id": str(r[0]), "name": str(r[1]),
+                          "lat": float(r[2]), "lon": float(r[3])} for r in stops_with_coords)
         feeds.append({"mode": mode, "label": spec["label"], "source": spec["source"],
                       "license": spec["license"], "routes": int(route_count or 0),
                       "stops": int(stop_count or 0), "trip_templates": int(trip_count or 0),
@@ -195,6 +209,7 @@ def build(service_date: date) -> dict:
         "feeds": feeds,
         "hourly": [{"hour": h, "departures": hourly_totals[h]} for h in range(24)],
         "routes": route_rows,
+        "stops": stop_rows,
         "quality": quality,
         "note": "Counts are scheduled trip templates and stop times from GTFS. Frequency-based service is not expanded into estimated vehicle runs; this is not observed ridership.",
     }

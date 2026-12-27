@@ -27,8 +27,8 @@ flowchart LR
 2. Reads `routes`, `trips`, `stop_times`, `stops`, and service calendars into DuckDB.
 3. Applies `calendar.txt` weekday/date ranges and `calendar_dates.txt` exceptions for the selected service date.
 4. Builds feed-level counts, routes with the most scheduled trip templates, and first departure template counts by hour.
-5. Checks trip-to-route and stop-time-to-stop references and reports issues.
-6. Publishes only aggregate JSON and the static dashboard through GitHub Pages. Raw GTFS files remain in the temporary runner workspace.
+5. Exports active stop coordinates for the browser map and checks trip-to-route and stop-time-to-stop references.
+6. Publishes aggregate JSON and the static dashboard through GitHub Pages. Raw GTFS files remain in the temporary runner workspace.
 
 ### Important interpretation
 
@@ -43,6 +43,15 @@ GTFS describes scheduled service. These counts are **not live bus positions, act
 
 The hourly chart follows the selected network and route search. The time-window result counts templates whose first scheduled departure falls within that window.
 
+## Map and traffic features
+
+- The map plots scheduled bus and metro stops and overlays observed BMTC bus-road speeds.
+- **Use my location** asks the browser for GPS permission, then calculates the three nearest stops and an approximate walk time locally. Distance is straight-line; walk time uses a simple 4.5 km/h estimate, not a pedestrian route.
+- The traffic outlook compares the latest city median BMTC speed with the typical speed by hour over the past seven days. It highlights the fastest typical hour that also has scheduled bus service.
+- Metro gets a separate timetable-template summary because road speed does not measure train conditions. It does not claim crowding or live train locations.
+
+GPS coordinates are not sent to the traffic API. Traffic calls are city-wide. OpenStreetMap tile requests do expose the visible map area to the tile service. Observed BMTC speed data is served by [reclaim.city](https://api.reclaim.city/docs/) under CC BY 4.0, with attribution shown in the dashboard.
+
 ## Run locally
 
 Requires Python 3.10 or newer.
@@ -55,7 +64,7 @@ python pipeline/build_dashboard_data.py --date 2026-12-28
 python -m http.server 8000 --directory site
 ```
 
-Open `http://localhost:8000`. Omit `--date` to use the computer's local date. The selected date should fall within each feed's service calendar for that feed to contribute active trips.
+Open `http://localhost:8000`. Omit `--date` to use the current date in India. The selected date should fall within each feed's service calendar for that feed to contribute active trips.
 
 To run with Docker:
 

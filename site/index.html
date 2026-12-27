@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -43,15 +44,28 @@
           <button id="show-more" class="show-more" type="button" hidden>SHOW MORE ROUTES</button>
         </article>
       </section>
+      <section id="map-section" class="map-section">
+        <div class="section-head"><div><div class="eyebrow">02 / AROUND YOU</div><h2>Find a stop. Read the road.</h2></div><button id="locate-me" class="locate-button" type="button">◎ USE MY LOCATION</button></div>
+        <p class="map-intro">Your GPS coordinates are used in this browser to find nearby stops; they are not sent to the traffic API. OpenStreetMap tile requests reflect the area visible on your map.</p>
+        <div class="map-tools"><span><i class="map-dot bus-dot"></i> BMTC STOP</span><span><i class="map-dot metro-dot"></i> METRO STOP</span><span><i class="map-dot you-dot"></i> YOUR LOCATION</span><span><i class="map-line"></i> BUS-OBSERVED ROAD SPEED</span><label class="map-toggle"><input id="show-stops" type="checkbox" checked> STOPS</label><label class="map-toggle"><input id="show-road-speeds" type="checkbox" checked> TRAFFIC</label><span id="map-status" class="map-status">Loading stop map…</span></div>
+        <div id="transit-map" aria-label="Map of Bengaluru transit stops and observed bus road speeds"></div>
+        <div class="map-bottom"><div id="location-summary">Use “My location” to find nearby stops and see straight-line distance estimates.</div><div id="traffic-updated">Traffic feed loading…</div></div>
+      </section>
+      <section id="travel-outlook" class="travel-outlook">
+        <div class="section-head"><div><div class="eyebrow">03 / WHEN TO GO</div><h2>Road conditions change by the hour.</h2></div><div class="unit-note">BMTC BUS SPEED · PAST 7 DAYS</div></div>
+        <div class="outlook-grid"><article class="outlook-card" id="bus-advice"><div class="eyebrow">BUS TRAFFIC OUTLOOK</div><p>Loading observed bus speeds…</p></article><article class="outlook-card metro-advice" id="metro-advice"><div class="eyebrow">METRO OUTLOOK</div><p>Checking service information…</p></article></div>
+        <p class="traffic-note">This is road traffic, not passenger crowding. Bus-speed readings are observed from BMTC vehicles; route and service results come from published schedules. The dashboard cannot guarantee travel time or tell how crowded a bus or train will be. Observed bus-speed data is from <a href="https://api.reclaim.city/docs/#traffic" target="_blank" rel="noreferrer">reclaim.city</a> (CC BY 4.0).</p>
+      </section>
       <section id="service" class="pipeline-section">
-        <div class="section-head"><div><div class="eyebrow">02 / DATA PIPELINE</div><h2>Open schedules, shaped into insight.</h2></div></div>
+        <div class="section-head"><div><div class="eyebrow">04 / DATA PIPELINE</div><h2>Open schedules, shaped into insight.</h2></div></div>
         <div class="pipeline-flow"><div><b>01</b><strong>Ingest</strong><span>BMTC + Namma Metro GTFS ZIP feeds</span></div><i>→</i><div><b>02</b><strong>Validate + model</strong><span>Service calendars, trips, routes, stops</span></div><i>→</i><div><b>03</b><strong>Publish</strong><span>DuckDB aggregates to a static dashboard</span></div></div>
         <div class="quality" id="quality"></div>
       </section>
-      <section class="note"><span class="note-icon">↗</span><p><b>Read this correctly.</b> These are scheduled trip templates and stop records from GTFS feeds, not observed bus arrivals or passenger counts. Frequency-based service is not expanded into estimated vehicle runs. BMTC and Namma Metro feeds are shared through <a href="https://reclaim.city/bengaluru/" target="_blank" rel="noreferrer">reclaim.city</a> under ODbL; attribution and feed details are in the repository.</p><a href="https://tdh.dult-karnataka.com" target="_blank" rel="noreferrer">Karnataka transport data ↗</a></section>
+      <section class="note"><span class="note-icon">↗</span><p><b>Read this correctly.</b> Schedules are not passenger counts. Frequency-based service is not expanded into estimated vehicle runs. BMTC and Namma Metro GTFS feeds are shared through <a href="https://reclaim.city/bengaluru/" target="_blank" rel="noreferrer">reclaim.city</a> under ODbL. Observed bus-speed data is attributed to BMTC and reclaim.city.</p><a href="https://tdh.dult-karnataka.com" target="_blank" rel="noreferrer">Karnataka transport data ↗</a></section>
     </main>
     <footer><span>© ROUTEPULSE · PYTHON + DUCKDB + GTFS</span><a href="https://github.com/Suyogssk/bengaluru-transit-analytics" target="_blank" rel="noreferrer">VIEW THE PIPELINE ↗</a></footer>
   </div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

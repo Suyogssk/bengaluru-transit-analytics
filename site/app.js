@@ -1,200 +1,123 @@
+const API = "https://api.reclaim.city";
+const $ = selector => document.querySelector(selector);
 const fmt = new Intl.NumberFormat("en-IN");
-let dashboardData;
-let visibleRouteLimit = 50;
-let transitMap;
-let busStopsLayer;
-let metroStopsLayer;
-let roadSpeedsLayer;
-let currentLocationLayer;
-let currentLocation;
+let data, destination = null, locationPoint = null, chosenStop = null, map, mapMarkers, modeFilter = "all", suggestTimer;
 
-fetch("data/summary.json")
-  .then(r => { if (!r.ok) throw new Error("Dashboard data is not available yet."); return r.json(); })
-  .then(render)
-  .catch(err => { document.querySelector("#kpis").innerHTML = `<div class="empty">${err.message} Run the batch pipeline to generate it.</div>`; });
+fetch("data/summary.json").then(r => { if (!r.ok) throw new Error("Project data is still loading."); return r.json(); }).then(d => { data = d; renderProjectStats(d); renderMetroOutlook(d); }).catch(() => { $("#project-stats").innerHTML = `<div class="stat"><b>Data unavailable</b><span>Refresh after the dashboard build completes.</span></div>`; });
 
-function render(d) {
-  dashboardData = d;
-  document.querySelector("#service-date").textContent = d.service_date;
-  document.querySelector("#generated-label").textContent = new Date(d.generated_at).toLocaleString("en-IN", {dateStyle:"medium",timeStyle:"short",timeZone:"UTC"}) + " UTC";
-  const cards = [
-    ["ACTIVE ROUTES", fmt.format(d.kpis.routes), "with service on selected date"],
-    ["STOPS IN FEEDS", fmt.format(d.kpis.stops), "listed bus + metro stops"],
-    ["TRIP TEMPLATES", fmt.format(d.kpis.trip_templates), "scheduled, not actual runs"],
-    ["ACTIVE SERVICE IDS", fmt.format(d.kpis.active_services), "calendar services in operation"]
-  ];
-  document.querySelector("#kpis").innerHTML = cards.map(([a,b,c])=>`<article class="kpi"><div class="kpi-label">${a}</div><div class="kpi-value">${b}</div><div class="kpi-sub">${c}</div></article>`).join("");
-  document.querySelector("#feeds").innerHTML = d.feeds.map(f=>`<div class="feed-card"><div class="feed-card-top"><strong>${escapeHtml(f.label)}</strong><span class="mode-pill ${f.mode}">${f.mode.toUpperCase()}</span></div><div class="feed-stats"><span><b>${fmt.format(f.routes)}</b> routes</span><span><b>${fmt.format(f.stops)}</b> stops</span></div><div class="feed-stats"><span><b>${fmt.format(f.trip_templates)}</b> templates</span><span><b>${fmt.format(f.service_ids)}</b> active IDs</span></div></div>`).join("");
-  const q=d.quality;
-  document.querySelector("#quality").innerHTML = `<span>QUALITY CHECKS</span><span>TRIPS WITHOUT ROUTE <b>${fmt.format(q.trip_templates_missing_route)}</b></span><span>STOP TIMES WITHOUT STOP <b>${fmt.format(q.stop_times_missing_stop)}</b></span><span>DUPLICATE ROUTE IDS <b>${fmt.format(q.duplicate_route_ids)}</b></span>`;
-  initializeMap(d.stops);
-  loadTrafficOutlook();
-  window.setInterval(loadTrafficOutlook, 120000);
-  document.querySelector("#mode-filter").addEventListener("change", updateRouteFinder);
-  document.querySelector("#time-filter").addEventListener("change", updateRouteFinder);
-  document.querySelector("#route-search").addEventListener("input", () => { visibleRouteLimit = 50; updateRouteFinder(); });
-  document.querySelector("#clear-filters").addEventListener("click", () => {
-    document.querySelector("#mode-filter").value = "all";
-    document.querySelector("#time-filter").value = "all";
-    document.querySelector("#route-search").value = "";
-    visibleRouteLimit = 50;
-    updateRouteFinder();
-  });
-  document.querySelector("#show-more").addEventListener("click", () => { visibleRouteLimit += 50; updateRouteFinder(); });
-  document.querySelector("#show-stops").addEventListener("change", updateMapVisibility);
-  document.querySelector("#show-road-speeds").addEventListener("change", updateMapVisibility);
-  updateRouteFinder();
+const input = $("#destination-input");
+input.addEventListener("input", () => {
+  $("#clear-destination").hidden = !input.value;
+  clearTimeout(suggestTimer);
+  if (input.value.trim().length < 2) { hideSuggestions(); return; }
+  suggestTimer = setTimeout(() => searchDestinations(input.value.trim()), 280);
+});
+input.addEventListener("keydown", e => { if (e.key === "Escape") hideSuggestions(); if (e.key === "Enter") { e.preventDefault(); const first = $("#destination-results .suggestion"); if (first) first.click(); } });
+$("#clear-destination").addEventListener("click", () => { input.value = ""; destination = null; $("#clear-destination").hidden = true; hideSuggestions(); input.focus(); });
+document.addEventListener("click", e => { if (!e.target.closest(".search-wrap")) hideSuggestions(); });
+$("#find-nearby").addEventListener("click", findNearby);
+$("#change-stop").addEventListener("click", () => { $("#trip-section").hidden = true; chosenStop = null; });
+$("#plan-trip").addEventListener("click", planBusTrip);
+$("#mode-filters").addEventListener("click", e => { const b = e.target.closest("button[data-mode]"); if (!b) return; modeFilter = b.dataset.mode; $("#mode-filters").querySelectorAll("button").forEach(x => x.classList.toggle("selected", x === b)); renderStationCards(); });
+loadTrafficOutlook(); setInterval(loadTrafficOutlook, 120000);
+
+async function searchDestinations(query) {
+  const box = $("#destination-results"); box.hidden = false; box.innerHTML = `<div class="suggestion">Searching Bengaluru places…</div>`;
+  try {
+    const response = await fetch(`${API}/transit/v1/stops?system=bmtc&q=${encodeURIComponent(query)}`);
+    if (!response.ok) throw new Error("Search unavailable");
+    const json = await response.json();
+    const results = Array.isArray(json) ? json : json.results || json.stops || json.places || [];
+    if (!results.length) { box.innerHTML = `<div class="suggestion">No matches found. Try a landmark or neighbourhood.</div>`; return; }
+    box.innerHTML = results.slice(0, 7).map((p, i) => {
+      const lat = Number(p.lat ?? p.latitude), lon = Number(p.lon ?? p.lng ?? p.longitude);
+      const name = p.name || p.stop_name || p.label || p.place_name || "Bengaluru location";
+      const area = p.area || p.suburb || p.description || "Bengaluru";
+      return `<button class="suggestion" role="option" data-i="${i}">${escapeHtml(name)}<small>${escapeHtml(area)}</small></button>`;
+    }).join("");
+    box.querySelectorAll("button").forEach((button, i) => button.addEventListener("click", () => {
+      const p = results[i], lat = Number(p.lat ?? p.latitude), lon = Number(p.lon ?? p.lng ?? p.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      destination = {lat, lon, name: p.name || p.stop_name || p.label || p.place_name || query};
+      input.value = destination.name; $("#clear-destination").hidden = false; hideSuggestions();
+      $("#results-caption").textContent = `Pick your starting location so we can compare stations around ${destination.name}.`;
+    }));
+  } catch (error) { box.innerHTML = `<div class="suggestion">Destination search is temporarily unavailable. Try again in a moment.</div>`; }
 }
+function hideSuggestions() { $("#destination-results").hidden = true; }
 
-function updateRouteFinder() {
-  if (!dashboardData) return;
-  const mode = document.querySelector("#mode-filter").value;
-  const query = document.querySelector("#route-search").value.trim().toLowerCase();
-  const time = document.querySelector("#time-filter").value;
-  const [start,end] = time === "all" ? [0,24] : time.split("-").map(Number);
-  const modeAndSearch = dashboardData.routes.filter(r =>
-    (mode === "all" || r.mode === mode) &&
-    (!query || `${r.route_id} ${r.route_name} ${r.route_long_name}`.toLowerCase().includes(query))
-  );
-  drawBars(document.querySelector("#hourly-chart"), Array.from({length:24},(_,hour)=>
-    modeAndSearch.reduce((sum,r)=>sum+(r.hourly[hour]||0),0)
-  ));
-  updateMapVisibility();
-  const filtered = modeAndSearch.map(r => ({...r, starts: r.hourly.slice(start,end).reduce((a,b)=>a+b,0)}))
-    .filter(r => r.starts > 0)
-    .sort((a,b)=>b.starts-a.starts || a.route_name.localeCompare(b.route_name));
-  const matchingTemplates = filtered.reduce((sum,r)=>sum+r.starts,0);
-  document.querySelector("#route-summary").textContent = `${fmt.format(filtered.length)} routes with service · ${fmt.format(matchingTemplates)} scheduled trip template starts in this window`;
-  const max = Math.max(...filtered.map(x=>x.starts),1);
-  document.querySelector("#routes").innerHTML = filtered.slice(0,visibleRouteLimit).map((r,i)=>
-    `<div class="zone-row"><span class="zone-rank">${String(i+1).padStart(2,"0")}</span><span class="zone-name"><b>${escapeHtml(r.route_name)}</b><small>${escapeHtml(r.route_long_name)} · ${fmt.format(r.stops)} stops</small></span><div class="bar-track"><div class="bar-fill" style="width:${r.starts/max*100}%"></div></div><span class="zone-count">${fmt.format(r.starts)} starts</span><span class="mode-pill ${r.mode}">${r.mode.toUpperCase()}</span></div>`
-  ).join("") || `<div class="empty">No scheduled route starts match these filters for ${escapeHtml(dashboardData.service_date)}.</div>`;
-  const more = document.querySelector("#show-more");
-  more.hidden = filtered.length <= visibleRouteLimit;
-  more.textContent = `SHOW MORE (${fmt.format(filtered.length-visibleRouteLimit)} LEFT)`;
-}
-
-function initializeMap(stops) {
-  const status = document.querySelector("#map-status");
-  if (!window.L) { status.textContent = "Map library unavailable; the stop finder still works after location access."; return; }
-  transitMap = L.map("transit-map", {scrollWheelZoom:false, preferCanvas:true}).setView([12.9716,77.5946],11);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-  }).addTo(transitMap);
-  const renderer = L.canvas({padding:0.5});
-  busStopsLayer = L.layerGroup();
-  metroStopsLayer = L.layerGroup();
-  roadSpeedsLayer = L.geoJSON(null, {
-    style: feature => {
-      const congestion = Number(feature.properties?.congestion ?? 0);
-      return {color: congestion >= 0.65 ? "#f07869" : congestion >= 0.4 ? "#f0ae63" : "#8ecf64", weight:4, opacity:.82};
-    },
-    onEachFeature: (feature, layer) => {
-      const p = feature.properties || {};
-      layer.bindPopup(`<strong>${escapeHtml(p.from_stop || "Bus road")} → ${escapeHtml(p.to_stop || "")}</strong><br>Observed speed: ${numberOrDash(p.speed_kmph_now)} km/h<br>Usual at this hour: ${numberOrDash(p.speed_kmph_typical)} km/h<br>Congestion vs usual free-flow: ${Math.round((Number(p.congestion)||0)*100)}%<br>${fmt.format(p.buses_last_hour||0)} buses observed in last hour`);
-    }
-  });
-  currentLocationLayer = L.layerGroup().addTo(transitMap);
-  for (const stop of stops) {
-    const marker = L.circleMarker([stop.lat,stop.lon], {
-      renderer, radius:stop.mode === "metro" ? 5 : 3, weight:1,
-      color:stop.mode === "metro" ? "#f09a62" : "#c7f36b",
-      fillColor:stop.mode === "metro" ? "#f09a62" : "#c7f36b", fillOpacity:.85
-    });
-    marker.bindPopup(() => stopPopup(stop));
-    (stop.mode === "metro" ? metroStopsLayer : busStopsLayer).addLayer(marker);
-  }
-  status.textContent = `${fmt.format(stops.length)} scheduled stops loaded`;
-  updateMapVisibility();
-  document.querySelector("#locate-me").addEventListener("click", locateUser);
-  transitMap.whenReady(()=>setTimeout(()=>transitMap.invalidateSize(),100));
-}
-
-function updateMapVisibility() {
-  if (!transitMap || !busStopsLayer) return;
-  const mode = document.querySelector("#mode-filter").value;
-  const showStops = document.querySelector("#show-stops").checked;
-  const showSpeeds = document.querySelector("#show-road-speeds").checked;
-  for (const [layer,visible] of [[busStopsLayer,showStops&&(mode==="all"||mode==="bus")],[metroStopsLayer,showStops&&(mode==="all"||mode==="metro")],[roadSpeedsLayer,showSpeeds]]) {
-    if (visible && !transitMap.hasLayer(layer)) layer.addTo(transitMap);
-    if (!visible && transitMap.hasLayer(layer)) transitMap.removeLayer(layer);
-  }
-}
-
-function locateUser() {
-  const summary = document.querySelector("#location-summary");
-  if (!navigator.geolocation) { summary.textContent = "This browser does not provide location access."; return; }
-  summary.textContent = "Waiting for browser location permission…";
+function findNearby() {
+  if (!destination) { input.focus(); $("#location-status").textContent = "Choose a destination from the suggestions first."; return; }
+  if (!navigator.geolocation) { $("#location-status").textContent = "Location isn’t available in this browser. Enable browser location and try again."; return; }
+  $("#location-status").textContent = "Getting your location… it stays on this device for the nearby-stop comparison.";
   navigator.geolocation.getCurrentPosition(position => {
-    currentLocation = {lat:position.coords.latitude,lon:position.coords.longitude};
-    currentLocationLayer.clearLayers();
-    L.circleMarker([currentLocation.lat,currentLocation.lon], {radius:8,color:"#fff",weight:3,fillColor:"#6ec8ff",fillOpacity:1})
-      .bindPopup("Your location (kept in this browser)").addTo(currentLocationLayer).openPopup();
-    transitMap.setView([currentLocation.lat,currentLocation.lon],14);
-    const nearby = dashboardData.stops.map(stop=>({...stop,distance:distanceMetres(currentLocation.lat,currentLocation.lon,stop.lat,stop.lon)}))
-      .sort((a,b)=>a.distance-b.distance).slice(0,3);
-    summary.innerHTML = `<b>Nearest scheduled stops</b> · straight-line distance; approximate walk time at 4.5 km/h.` +
-      nearby.map(s=>`<div class="near-stop"><span><b>${escapeHtml(s.name)}</b> <i class="mode-pill ${s.mode}">${s.mode.toUpperCase()}</i></span><strong>${distanceLabel(s.distance)} · ~${Math.max(1,Math.round(s.distance/75))} min walk</strong></div>`).join("");
-    document.querySelector("#map-status").textContent = "Location is used locally to calculate stop distances.";
-  }, error => {
-    const reason = error.code===1 ? "Location permission was not granted." : error.code===2 ? "Your position could not be determined." : "Location request timed out.";
-    summary.textContent = `${reason} You can still explore the city map.`;
-  }, {enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+    locationPoint = {lat:position.coords.latitude, lon:position.coords.longitude};
+    $("#location-status").textContent = "Location found. Your coordinates stay on this device for station distances.";
+    const modes = new Set((data?.stops || []).map(s => s.mode));
+    if (!data?.stops?.length) { $("#station-cards").innerHTML = empty("Transit stop data is loading. Please try again shortly."); return; }
+    $("#mode-filters").hidden = false;
+    renderStationCards();
+  }, error => { $("#location-status").textContent = error.code === 1 ? "Location permission was declined. Enable it in browser settings to compare distances." : "Couldn’t get your location. Check GPS or browser location access and try again."; }, {enableHighAccuracy:true, timeout:12000, maximumAge:60000});
 }
-
-function stopPopup(stop) {
-  let distance = "";
-  if (currentLocation) {
-    const metres = distanceMetres(currentLocation.lat,currentLocation.lon,stop.lat,stop.lon);
-    distance = `<br>From your location: ${distanceLabel(metres)} · ~${Math.max(1,Math.round(metres/75))} min walk (straight-line estimate)`;
-  }
-  return `<strong>${escapeHtml(stop.name)}</strong><br>${stop.mode === "metro" ? "Namma Metro" : "BMTC bus"} stop${distance}`;
+function renderStationCards() {
+  if (!destination || !locationPoint || !data) return;
+  const nearby = data.stops.map(stop => ({...stop, destinationDistance:distance(destination.lat,destination.lon,stop.lat,stop.lon), userDistance:distance(locationPoint.lat,locationPoint.lon,stop.lat,stop.lon)}))
+    .filter(s => s.destinationDistance <= 2200 && (modeFilter === "all" || s.mode === modeFilter))
+    .sort((a,b) => a.destinationDistance - b.destinationDistance).slice(0, 15);
+  $("#results-caption").textContent = `Within 2.2 km of ${destination.name} · distances are straight-line estimates; the list is ordered by destination proximity.`;
+  $("#station-cards").innerHTML = nearby.length ? nearby.map((stop, i) => `<article class="station-card" tabindex="0" role="button" data-i="${i}"><div class="card-head"><span class="mode-icon ${stop.mode === "metro" ? "metro-icon" : "bus-icon"}">${stop.mode === "metro" ? "M" : "B"}</span><div><h3>${escapeHtml(stop.name)}</h3><small>${stop.mode === "metro" ? "NAMMA METRO" : "BMTC BUS STOP"} · ${fmt.format(stop.routes_count || 0)} routes in feed</small></div></div><div class="card-distances"><div><span class="distance-label">From destination</span><b class="distance-value">${distanceLabel(stop.destinationDistance)}</b></div><div><span class="distance-label">From you</span><b class="distance-value">${distanceLabel(stop.userDistance)}</b></div></div><div class="card-footer"><span>Approx. ${Math.max(1,Math.round(stop.userDistance/75))} min walk from you</span><strong>VIEW GUIDANCE →</strong></div></article>`).join("") : empty("No stops in this mode found within 2.2 km. Try another mode or destination.");
+  $("#station-cards").querySelectorAll(".station-card").forEach((card, i) => { card.addEventListener("click", () => selectStop(nearby[i])); card.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") selectStop(nearby[i]); }); });
+}
+function selectStop(stop) {
+  chosenStop = stop; $("#trip-section").hidden = false; $("#selected-title").textContent = stop.name;
+  $("#selected-subtitle").textContent = `${stop.mode === "metro" ? "Namma Metro station" : "BMTC bus stop"} · ${distanceLabel(stop.userDistance)} from your location · around ${escapeHtml(destination.name)}`;
+  const link = new URL("https://www.google.com/maps/dir/"); link.searchParams.set("api", "1"); link.searchParams.set("origin", `${locationPoint.lat},${locationPoint.lon}`); link.searchParams.set("destination", `${stop.lat},${stop.lon}`); link.searchParams.set("travelmode", "transit"); $("#google-directions").href = link.href;
+  $("#plan-trip").hidden = stop.mode !== "bus";
+  $("#trip-advice").querySelector("p").textContent = stop.mode === "metro" ? "Use the map or open Google Maps for a transit route. This dataset does not provide live metro trains or a complete metro trip planner." : "Check a scheduled BMTC itinerary from your current location to this stop. Your coordinates will be sent to Reclaim City only after you choose to plan.";
+  $("#route-result").innerHTML = ""; renderMap(stop); $("#trip-section").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function renderMap(stop) {
+  if (!window.L) return;
+  if (!map) { map = L.map("transit-map", {scrollWheelZoom:false}).setView([stop.lat,stop.lon],14); L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map); mapMarkers = L.layerGroup().addTo(map); }
+  mapMarkers.clearLayers(); const user = L.circleMarker([locationPoint.lat,locationPoint.lon],{radius:7,color:"#fff",weight:2,fillColor:"#1671d1",fillOpacity:1}).bindPopup("Your current location"); const station = L.marker([stop.lat,stop.lon]).bindPopup(`<b>${escapeHtml(stop.name)}</b><br>${stop.mode === "metro" ? "Namma Metro" : "BMTC"}`); const line = L.polyline([[locationPoint.lat,locationPoint.lon],[stop.lat,stop.lon]],{color:"#087e55",weight:3,dashArray:"7 7",opacity:.75}); mapMarkers.addLayer(user);mapMarkers.addLayer(station);mapMarkers.addLayer(line);map.fitBounds(L.latLngBounds([[locationPoint.lat,locationPoint.lon],[stop.lat,stop.lon]]).pad(.28));setTimeout(()=>map.invalidateSize(),150);
+}
+async function planBusTrip() {
+  if (!chosenStop || chosenStop.mode !== "bus") return;
+  const confirmed = window.confirm("To plan this BMTC trip, your current coordinates and selected stop coordinates will be sent to Reclaim City’s transit API. Continue?");
+  if (!confirmed) return;
+  const result = $("#route-result"); result.innerHTML = `<div class="advice-card">Checking the scheduled BMTC options…</div>`;
+  const from = `${locationPoint.lat},${locationPoint.lon}`, to = `${chosenStop.lat},${chosenStop.lon}`;
+  try {
+    const response = await fetch(`${API}/transit/v1/plan?system=bmtc&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&time=now`);
+    if (!response.ok) throw new Error("Planner request failed"); const plan = await response.json();
+    const option = plan.best || plan.options?.[0] || plan.itinerary || plan;
+    const total = option.total_min ?? option.total_minutes ?? option.duration_min;
+    const legs = option.legs || option.itinerary?.legs || [];
+    const legsHtml = legs.length ? legs.map(leg => { const bus = Boolean(leg.bus) || /bus|transit/i.test(leg.mode || leg.type || ""); if (leg.role) return `<div class="route-leg"><b>${leg.role === "access" ? "Walk to the bus stop" : leg.role === "egress" ? "Walk to destination" : "Walk between stops"}</b><small>About ${fmt.format(leg.walk_m || 0)} m · ${fmt.format(leg.walk_min || 1)} min</small></div>`; return `<div class="route-leg"><b>${escapeHtml(bus ? `BMTC ${leg.bus || leg.route_short_name || "bus"}` : leg.mode || "Walk")}</b><small>${escapeHtml(leg.board || leg.from_stop_name || "Your location")} → ${escapeHtml(leg.alight || leg.to_stop_name || "Selected stop")}${leg.ride_min ? ` · ${leg.ride_min} min · departs ${escapeHtml(leg.board_at || "as scheduled")}` : ""}</small></div>`; }).join("") : `<div class="route-leg"><b>${escapeHtml(option.summary || "Scheduled itinerary found")}</b><small>${fmt.format(option.changes ?? 0)} transfers · planned timetable</small></div>`;
+    result.innerHTML = `<div class="route-summary"><div><div class="eyebrow">SCHEDULED BMTC ITINERARY</div><small>${escapeHtml(plan.label || "Best available option")}</small></div><b class="route-time">${Number.isFinite(Number(total)) ? `${Math.round(total)} min` : "Route ready"}</b></div><div class="route-legs">${legsHtml}</div><p style="font-size:10px;color:#687168;margin:13px 0 0">Schedule based · actual bus arrival may vary. Check live departures at your boarding stop before leaving.</p>`;
+  } catch (error) { result.innerHTML = `<div class="advice-card"><b>Couldn’t get a BMTC itinerary right now.</b><p>Try the Google Maps transit directions below; the scheduled stop finder is still available.</p></div>`; }
 }
 
 async function loadTrafficOutlook() {
-  const summaryUrl = "https://api.reclaim.city/traffic/v1/bengaluru/speeds/city";
-  const roadsUrl = "https://api.reclaim.city/traffic/v1/bengaluru/speeds?when=now&sort=congested&min_buses=3&limit=300";
   try {
-    const [summaryResponse, roadsResponse] = await Promise.all([fetch(summaryUrl),fetch(roadsUrl)]);
-    if (!summaryResponse.ok || !roadsResponse.ok) throw new Error("Traffic feed unavailable");
-    const [traffic, roads] = await Promise.all([summaryResponse.json(),roadsResponse.json()]);
-    roadSpeedsLayer?.clearLayers();
-    roadSpeedsLayer?.addData(roads);
-    const nowHour = new Date().getHours();
-    const currentTypical = traffic.median_kmph_by_hour?.[nowHour];
-    const busHours = Array.from({length:24},(_,h)=>({h,speed:traffic.median_kmph_by_hour?.[h],starts:dashboardData.routes.filter(r=>r.mode==="bus").reduce((sum,r)=>sum+(r.hourly[h]||0),0)}))
-      .filter(x=>x.h>=5&&x.h<=22&&x.starts>0&&Number.isFinite(x.speed)).sort((a,b)=>b.speed-a.speed);
-    const best=busHours[0];
-    const deltaPct = currentTypical ? Math.round((traffic.median_kmph_now-currentTypical)/currentTypical*100) : 0;
-    const nowHint = deltaPct < -15 ? `Bus speed is ${Math.abs(deltaPct)}% below its usual level at this hour. If your trip has a direct metro option, it may avoid road delay.` : `Bus speed is ${deltaPct>=0?"above":"near"} its usual level for this hour; compare direct routes and schedules.`;
-    document.querySelector("#bus-advice").innerHTML = `<div class="eyebrow">BUS TRAFFIC OUTLOOK</div><div class="traffic-big">${numberOrDash(traffic.median_kmph_now)} <small>km/h</small></div><p>Citywide median BMTC speed over the last hour. Typical at ${String(nowHour).padStart(2,"0")}:00: <b>${numberOrDash(currentTypical)} km/h</b>. ${nowHint}</p>${best?`<div class="best-window">Fastest typical bus hour with scheduled service: <b>${String(best.h).padStart(2,"0")}:00</b> <span>${numberOrDash(best.speed)} km/h · last 7 days</span></div>`:""}`;
-    const metroPeak = Array.from({length:24},(_,h)=>({h,starts:dashboardData.routes.filter(r=>r.mode==="metro").reduce((sum,r)=>sum+(r.hourly[h]||0),0)})).sort((a,b)=>b.starts-a.starts)[0];
-    const metroWindow = metroPeak.starts ? `Most scheduled metro template starts: <b>${String(metroPeak.h).padStart(2,"0")}:00</b><span>${fmt.format(metroPeak.starts)} templates · a schedule count, not crowding or live frequency</span>` : `No metro trip templates are listed for this service date.`;
-    document.querySelector("#metro-advice").innerHTML = `<div class="eyebrow">METRO OUTLOOK</div><div class="traffic-big">${fmt.format(dashboardData.feeds.find(f=>f.mode==="metro")?.routes||0)} <small>routes</small></div><p>Metro is not measured by this road-speed feed. Use the selected service-date schedule; the published feed has no live train positions or trip updates.</p><div class="best-window">${metroWindow}</div>`;
-    const fetched=traffic.freshness?.fetched ? new Date(traffic.freshness.fetched*1000) : new Date();
-    document.querySelector("#traffic-updated").textContent = `Bus road speeds updated ${fetched.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})} IST · ${fmt.format(roads.features?.length||0)} road segments`;
-  } catch (error) {
-    document.querySelector("#traffic-updated").textContent = "Live traffic feed is temporarily unavailable; the scheduled stop map still works.";
-    document.querySelector("#bus-advice").innerHTML = `<div class="eyebrow">BUS TRAFFIC OUTLOOK</div><p>Traffic data is temporarily unavailable. Scheduled service filters are still available.</p>`;
-    document.querySelector("#metro-advice").innerHTML = `<div class="eyebrow">METRO OUTLOOK</div><p>Road traffic does not predict metro crowding or delays. Use the scheduled service view above.</p>`;
-  }
+    const response = await fetch(`${API}/traffic/v1/bengaluru/speeds/city`); if (!response.ok) throw new Error(); const t = await response.json();
+    const now = Number(t.median_kmph_now), typical = t.median_kmph_by_hour || [], hour = new Date().getHours(), currentTypical = Number(typical[hour]);
+    $("#bus-speed").textContent = Number.isFinite(now) ? `${now.toFixed(1)} km/h median` : "Speed unavailable";
+    $("#bus-detail").textContent = Number.isFinite(currentTypical) ? `Typical at this hour: ${currentTypical.toFixed(1)} km/h. A city-level BMTC road signal, not a specific route prediction.` : "Observed BMTC bus speeds provide a city-level signal, not a specific route prediction.";
+    const best = typical.map((v,h)=>({h,s:Number(v)})).filter(x=>Number.isFinite(x.s)&&x.s>0).sort((a,b)=>b.s-a.s)[0];
+    $("#bus-window").textContent = best ? `Usually smoother: around ${String(best.h).padStart(2,"0")}:00 (${best.s.toFixed(1)} km/h typical bus speed)` : "Typical speed history is unavailable.";
+    const fetched = t.freshness?.fetched ? new Date(t.freshness.fetched*1000) : new Date(); $("#traffic-updated").textContent = `Traffic data refreshed ${fetched.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Kolkata"})} IST · city-level median, historical pattern based on recent observations.`;
+  } catch { $("#bus-speed").textContent = "Traffic feed unavailable"; $("#bus-detail").textContent = "Try again later; scheduled stop information remains available."; $("#bus-window").textContent = "No traffic-based time suggestion right now."; $("#traffic-updated").textContent = "City traffic data is temporarily unavailable."; }
 }
-
-function distanceMetres(lat1,lon1,lat2,lon2) {
-  const rad=n=>n*Math.PI/180, dLat=rad(lat2-lat1),dLon=rad(lon2-lon1);
-  const a=Math.sin(dLat/2)**2+Math.cos(rad(lat1))*Math.cos(rad(lat2))*Math.sin(dLon/2)**2;
-  return 6371000*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+function renderMetroOutlook(d) {
+  const metro = d.routes.filter(r => r.mode === "metro"), byHour = Array.from({length:24},(_,h)=>metro.reduce((sum,r)=>sum+(r.hourly[h]||0),0));
+  const active = metro.reduce((sum,r)=>sum+r.stops,0), best = byHour.map((v,h)=>({v,h})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v)[0];
+  $("#metro-summary").textContent = `${fmt.format(metro.length)} scheduled routes`;
+  $("#metro-detail").textContent = "Timetable templates show planned service, not passenger volume, crowding, delays or live train locations.";
+  if (best) $("#metro-detail").textContent += ` Highest template count in this feed is around ${String(best.h).padStart(2,"0")}:00 (${fmt.format(best.v)} starts).`;
+  $("#project-stats").innerHTML = [[d.kpis.routes,"Routes in active feed"],[d.kpis.stops,"Stops and stations"],[d.kpis.trip_templates,"Scheduled trip templates"],[d.service_date,"Service date"]].map(([v,l])=>`<div class="stat"><b>${fmt.format(v)}</b><span>${l}</span></div>`).join("");
 }
-function distanceLabel(metres) { return metres<1000?`${Math.round(metres)} m`:`${(metres/1000).toFixed(1)} km`; }
-function numberOrDash(n) { return Number.isFinite(Number(n))?Number(n).toFixed(1):"—"; }
-
-function drawBars(canvas, values) {
-  const box=canvas.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
-  canvas.width=box.width*dpr; canvas.height=box.height*dpr;
-  const ctx=canvas.getContext("2d");ctx.scale(dpr,dpr);
-  const w=box.width,h=box.height,p={t:8,r:2,b:4,l:2},innerW=w-p.l-p.r,innerH=h-p.t-p.b;
-  const max=Math.max(...values,1),gap=3,bw=Math.max(1,(innerW-gap*(values.length-1))/values.length);
-  const color=getComputedStyle(document.documentElement).getPropertyValue("--lime").trim(),muted="#333a32";
-  values.forEach((v,i)=>{const bh=Math.max(v?2:0,v/max*innerH),x=p.l+i*(bw+gap),y=p.t+innerH-bh;ctx.fillStyle=i===values.indexOf(max)?color:muted;ctx.fillRect(x,y,bw,bh);});
-}
-function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
+function distance(a,b,c,d){const rad=n=>n*Math.PI/180,dl=rad(c-a),dn=rad(d-b),x=Math.sin(dl/2)**2+Math.cos(rad(a))*Math.cos(rad(c))*Math.sin(dn/2)**2;return 6371000*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));}
+function distanceLabel(m){return m<1000?`${Math.round(m)} m`:`${(m/1000).toFixed(1)} km`;}
+function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
+function empty(message){return `<div class="empty-state"><span>⌖</span><b>No station matches</b><span>${escapeHtml(message)}</span></div>`;}

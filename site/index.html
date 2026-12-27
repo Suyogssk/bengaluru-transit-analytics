@@ -1,71 +1,21 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Bengaluru bus and metro scheduled service analytics built from public GTFS feeds.">
-  <title>RoutePulse — Bengaluru Transit</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f6ef"><title>Namma Route — Bengaluru transit planner</title>
+  <link rel="preconnect" href="https://unpkg.com"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="shell">
-    <header class="topbar">
-      <a class="brand" href="#top" aria-label="RoutePulse home"><span class="brand-mark">R</span><span>ROUTEPULSE<span class="brand-period">.</span></span></a>
-      <nav><a href="#network">Network</a><a href="#service">Service</a><a href="https://github.com/Suyogssk/bengaluru-transit-analytics" target="_blank" rel="noreferrer">Source ↗</a></nav>
-      <div class="live"><span></span> BENGALURU · <b id="service-date">LOADING</b></div>
-    </header>
-    <main id="top">
-      <section class="hero">
-        <div class="eyebrow"><i></i> TWO NETWORKS, ONE CITY</div>
-        <h1>Bengaluru moves<br><em>on a schedule.</em></h1>
-        <p class="intro">A snapshot of scheduled bus and metro service across the city, built from open transit feeds.</p>
-        <div class="hero-meta"><span>BUS <b>BMTC</b></span><span>METRO <b>NAMMA METRO</b></span><span>FEED SNAPSHOT <b id="generated-label">—</b></span></div>
-      </section>
-      <section id="network" class="analytics">
-        <div class="section-head"><div><div class="eyebrow">01 / NETWORK AT A GLANCE</div><h2>How much service is scheduled?</h2></div><div class="unit-note">GTFS · ACTIVE SERVICE DATE</div></div>
-        <div class="kpis" id="kpis"></div>
-        <div class="chart-grid">
-          <article class="panel wide"><div class="panel-head"><div><div class="eyebrow">FIRST DEPARTURE TEMPLATES</div><h3>Scheduled departures by hour</h3></div><div class="legend"><span></span> TRIP TEMPLATES</div></div><div class="chart-wrap"><canvas id="hourly-chart" aria-label="Scheduled first departures by hour"></canvas></div><div class="axis-foot"><span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>11 PM</span></div></article>
-          <article class="panel"><div class="panel-head"><div><div class="eyebrow">FEED BREAKDOWN</div><h3>Bus + metro</h3></div><div class="unit-note">ACTIVE</div></div><div id="feeds" class="feed-list"></div></article>
-        </div>
-        <article class="panel zones-panel"><div class="panel-head"><div><div class="eyebrow">ROUTE FINDER</div><h3>Find scheduled service</h3></div><div class="unit-note">SELECTED SERVICE DATE</div></div>
-          <div class="filters">
-            <label>NETWORK<select id="mode-filter"><option value="all">Bus + metro</option><option value="bus">BMTC bus</option><option value="metro">Namma Metro</option></select></label>
-            <label>ROUTE CODE OR NAME<input id="route-search" type="search" placeholder="e.g. 500D or Majestic" autocomplete="off"></label>
-            <label>DEPARTURE WINDOW<select id="time-filter"><option value="all">Any time</option><option value="04-07">04:00–07:00</option><option value="07-10">07:00–10:00</option><option value="10-16">10:00–16:00</option><option value="16-20">16:00–20:00</option><option value="20-24">20:00–24:00</option></select></label>
-            <button id="clear-filters" type="button">RESET</button>
-          </div>
-          <div id="route-summary" class="filter-summary"></div>
-          <div id="routes" class="zone-list"></div>
-          <button id="show-more" class="show-more" type="button" hidden>SHOW MORE ROUTES</button>
-        </article>
-      </section>
-      <section id="map-section" class="map-section">
-        <div class="section-head"><div><div class="eyebrow">02 / AROUND YOU</div><h2>Find a stop. Read the road.</h2></div><button id="locate-me" class="locate-button" type="button">◎ USE MY LOCATION</button></div>
-        <p class="map-intro">Your GPS coordinates are used in this browser to find nearby stops; they are not sent to the traffic API. OpenStreetMap tile requests reflect the area visible on your map.</p>
-        <div class="map-tools"><span><i class="map-dot bus-dot"></i> BMTC STOP</span><span><i class="map-dot metro-dot"></i> METRO STOP</span><span><i class="map-dot you-dot"></i> YOUR LOCATION</span><span><i class="map-line"></i> BUS-OBSERVED ROAD SPEED</span><label class="map-toggle"><input id="show-stops" type="checkbox" checked> STOPS</label><label class="map-toggle"><input id="show-road-speeds" type="checkbox" checked> TRAFFIC</label><span id="map-status" class="map-status">Loading stop map…</span></div>
-        <div id="transit-map" aria-label="Map of Bengaluru transit stops and observed bus road speeds"></div>
-        <div class="map-bottom"><div id="location-summary">Use “My location” to find nearby stops and see straight-line distance estimates.</div><div id="traffic-updated">Traffic feed loading…</div></div>
-      </section>
-      <section id="travel-outlook" class="travel-outlook">
-        <div class="section-head"><div><div class="eyebrow">03 / WHEN TO GO</div><h2>Road conditions change by the hour.</h2></div><div class="unit-note">BMTC BUS SPEED · PAST 7 DAYS</div></div>
-        <div class="outlook-grid"><article class="outlook-card" id="bus-advice"><div class="eyebrow">BUS TRAFFIC OUTLOOK</div><p>Loading observed bus speeds…</p></article><article class="outlook-card metro-advice" id="metro-advice"><div class="eyebrow">METRO OUTLOOK</div><p>Checking service information…</p></article></div>
-        <p class="traffic-note">This is road traffic, not passenger crowding. Bus-speed readings are observed from BMTC vehicles; route and service results come from published schedules. The dashboard cannot guarantee travel time or tell how crowded a bus or train will be. Observed bus-speed data is from <a href="https://api.reclaim.city/docs/#traffic" target="_blank" rel="noreferrer">reclaim.city</a> (CC BY 4.0).</p>
-      </section>
-      <section id="service" class="pipeline-section">
-        <div class="section-head"><div><div class="eyebrow">04 / DATA PIPELINE</div><h2>Open schedules, shaped into insight.</h2></div></div>
-        <div class="pipeline-flow"><div><b>01</b><strong>Ingest</strong><span>BMTC + Namma Metro GTFS ZIP feeds</span></div><i>→</i><div><b>02</b><strong>Validate + model</strong><span>Service calendars, trips, routes, stops</span></div><i>→</i><div><b>03</b><strong>Publish</strong><span>DuckDB aggregates to a static dashboard</span></div></div>
-        <div class="quality" id="quality"></div>
-      </section>
-      <section class="note"><span class="note-icon">↗</span><p><b>Read this correctly.</b> Schedules are not passenger counts. Frequency-based service is not expanded into estimated vehicle runs. BMTC and Namma Metro GTFS feeds are shared through <a href="https://reclaim.city/bengaluru/" target="_blank" rel="noreferrer">reclaim.city</a> under ODbL. Observed bus-speed data is attributed to BMTC and reclaim.city.</p><a href="https://tdh.dult-karnataka.com" target="_blank" rel="noreferrer">Karnataka transport data ↗</a></section>
-    </main>
-    <footer><span>© ROUTEPULSE · PYTHON + DUCKDB + GTFS</span><a href="https://github.com/Suyogssk/bengaluru-transit-analytics" target="_blank" rel="noreferrer">VIEW THE PIPELINE ↗</a></footer>
-  </div>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js"></script>
-</body>
-</html>
+  <header class="topbar"><a class="brand" href="#top"><span class="brand-mark">N</span><span>Namma <b>Route</b><small>BENGALURU TRANSIT PLANNER</small></span></a><span class="city-tag">ಬೆಂಗಳೂರು · BENGALURU</span></header>
+  <main id="top">
+    <section class="hero"><div class="hero-copy"><div class="eyebrow">YOUR CITY, EASIER TO MOVE THROUGH</div><h1>Where are you<br>heading today?</h1><p>Find a nearby BMTC stop or metro station, see how to get there, and check the service outlook before you leave.</p></div>
+      <div class="search-card"><label for="destination-input">Choose a destination in Bengaluru</label><div class="search-wrap"><span class="search-icon">⌕</span><input id="destination-input" type="text" placeholder="Try Majestic, Cubbon Park…" autocomplete="off"><button id="clear-destination" class="clear-btn" aria-label="Clear destination" hidden>×</button><div id="destination-results" class="suggestions" role="listbox" hidden></div></div><div class="search-foot"><span id="location-status">Destination search text goes to Reclaim City. GPS stays on your device until you confirm trip planning.</span><button class="button primary" id="find-nearby">Find nearby stops <span>→</span></button></div></div>
+    </section>
+    <section class="section results-section"><div class="section-heading"><div><div class="eyebrow">THE LAST MILE, MADE SIMPLE</div><h2>Stops near your destination</h2><p id="results-caption">Choose a destination to see nearby options.</p></div><div id="mode-filters" class="filter-pills" hidden><button class="selected" data-mode="all">All</button><button data-mode="bus">BMTC bus</button><button data-mode="metro">Metro</button></div></div><div id="station-cards" class="station-grid"><div class="empty-state"><span>⌖</span><b>Start with a destination</b><span>We’ll compare nearby public transport options.</span></div></div></section>
+    <section id="trip-section" class="trip-section" hidden><div class="section-heading"><div><div class="eyebrow">YOUR SELECTED STOP</div><h2 id="selected-title">Trip guidance</h2><p id="selected-subtitle"></p></div><button id="change-stop" class="button secondary">Choose another stop</button></div><div class="trip-grid"><div class="map-shell"><div id="transit-map"></div><div class="map-legend"><span><i class="dot you"></i>You</span><span><i class="dot stop"></i>Selected stop</span><small>Map line shows direct distance, not a walking route.</small></div></div><div class="guidance"><div id="trip-advice" class="advice-card"><div class="eyebrow">TRIP FROM YOUR LOCATION</div><p>Choose “Plan BMTC trip” to check a scheduled bus itinerary. Your location is sent only after you confirm.</p><button id="plan-trip" class="button primary">Plan BMTC trip <span>→</span></button></div><div id="route-result" class="route-result"></div><a id="google-directions" class="button secondary directions-link" target="_blank" rel="noopener">Open transit directions in Google Maps ↗</a><p class="privacy-note">Opening Google Maps shares the coordinates in this link with Google.</p></div></div></section>
+    <section class="section outlook-section"><div class="section-heading"><div><div class="eyebrow">PLAN AROUND THE CITY</div><h2>When to head out</h2><p>Bus traffic and published service patterns help you choose a smoother time.</p></div><span class="live-badge"><i></i> CITY OUTLOOK</span></div><div class="outlook-grid"><article class="outlook-card" id="bus-advice"><div class="mode-heading"><span class="mode-icon bus-icon">B</span><div><b>BMTC bus outlook</b><small>Observed bus speeds on Bengaluru roads</small></div></div><div class="outlook-value" id="bus-speed">Loading traffic…</div><p id="bus-detail">Comparing current speeds with typical conditions.</p><div class="best-window" id="bus-window"></div></article><article class="outlook-card" id="metro-advice"><div class="mode-heading"><span class="mode-icon metro-icon">M</span><div><b>Namma Metro outlook</b><small>Published timetable coverage</small></div></div><div class="outlook-value" id="metro-summary">Loading schedule…</div><p id="metro-detail">Schedule data is not a crowding estimate or live train feed.</p></article></div><p class="source-note" id="traffic-updated">Data source status will appear here.</p></section>
+    <section class="section data-section"><details><summary>About this portfolio project and its data</summary><div id="project-stats" class="stats-grid"></div><p>Schedules come from GTFS transit feeds; they represent planned service, not guaranteed departures. Traffic uses observed BMTC bus speeds as a city-level signal. Passenger crowding and live metro train positions are not available in these sources.</p><p>Traffic speed data credit: BMTC and Reclaim City, CC BY 4.0. Map tiles © OpenStreetMap contributors.</p></details></section>
+  </main><footer><span>Namma Route · A Bengaluru mobility data project</span><a href="https://github.com/Suyogssk/bengaluru-transit-analytics" target="_blank" rel="noopener">View the data pipeline ↗</a></footer>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="app.js"></script>
+</body></html>

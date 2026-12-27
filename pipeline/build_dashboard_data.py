@@ -180,18 +180,20 @@ def build(service_date: date) -> dict:
           SELECT count(*) FROM (SELECT route_id FROM {prefix}_routes GROUP BY route_id HAVING count(*) > 1)
         """).fetchone()[0])
         stops_with_coords = con.execute(f"""
-          SELECT DISTINCT s.stop_id,
+          SELECT s.stop_id,
                  COALESCE(NULLIF(s.stop_name, ''), s.stop_id) AS stop_name,
                  try_cast(s.stop_lat AS DOUBLE) AS lat,
-                 try_cast(s.stop_lon AS DOUBLE) AS lon
+                 try_cast(s.stop_lon AS DOUBLE) AS lon,
+                 count(DISTINCT t.route_id) AS routes_count
           FROM {prefix}_active_trips t
           JOIN {prefix}_stop_times st ON t.trip_id = st.trip_id
           JOIN {prefix}_stops s ON st.stop_id = s.stop_id
           WHERE try_cast(s.stop_lat AS DOUBLE) BETWEEN -90 AND 90
             AND try_cast(s.stop_lon AS DOUBLE) BETWEEN -180 AND 180
+          GROUP BY s.stop_id, s.stop_name, s.stop_lat, s.stop_lon
         """).fetchall()
         stop_rows.extend({"mode": mode, "stop_id": str(r[0]), "name": str(r[1]),
-                          "lat": float(r[2]), "lon": float(r[3])} for r in stops_with_coords)
+                          "lat": float(r[2]), "lon": float(r[3]), "routes_count": int(r[4])} for r in stops_with_coords)
         feeds.append({"mode": mode, "label": spec["label"], "source": spec["source"],
                       "license": spec["license"], "routes": int(route_count or 0),
                       "stops": int(stop_count or 0), "trip_templates": int(trip_count or 0),
